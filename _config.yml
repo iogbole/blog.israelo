@@ -110,6 +110,12 @@ defaults:
     values:
       permalink: "/blog/:title/"
 
+  # Unlisted page: keep it out of sitemap.xml
+  - scope:
+      path: "boaz"
+    values:
+      sitemap: false
+
 include:
   - _pages
 
