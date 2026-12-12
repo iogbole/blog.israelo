@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numbers, Letters, Colours</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+
+  body {
+    --bg: #FFF3B0;
+    --ink: #E63946;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: ui-rounded, "Arial Rounded MT Bold", "Chalkboard SE", "Comic Sans MS", system-ui, sans-serif;
+    font-weight: 800;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+    transition: background-color .25s;
+  }
+
+  nav a, footer button {
+    font: inherit;
+    font-size: clamp(1.4rem, 5vmin, 3rem);
+    padding: .3em .9em;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: #2B2D42;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: 0 .2em 0 rgba(0, 0, 0, .18);
+  }
+  nav a:active, footer button:active {
+    transform: translateY(.12em);
+    box-shadow: 0 .08em 0 rgba(0, 0, 0, .18);
+  }
+
+  nav {
+    display: flex;
+    justify-content: center;
+    gap: 3vw;
+    padding: 2.5vh 3vw 1vh;
+  }
+  nav a[aria-current], #next { background: #2B2D42; color: #fff; }
+  nav i {
+    display: inline-block;
+    width: .7em;
+    height: .7em;
+    margin: 0 .06em;
+    border-radius: 50%;
+  }
+
+  #stage {
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    cursor: pointer;
+  }
+  .item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1;
+    text-shadow: 0 .04em 0 rgba(0, 0, 0, .15);
+    animation: pop .35s cubic-bezier(.3, 1.6, .5, 1);
+  }
+  .big { font-size: min(50vh, 42vw); }
+  .letter { font-size: min(36vh, 32vw); }
+  .letter small { font-size: .6em; margin-left: .08em; }
+  .thing { display: flex; align-items: center; gap: .25em; margin-top: .2em; font-size: min(11vh, 9vw); }
+  .pic { font-size: 1.5em; }
+  .count { font-size: min(8vh, 7.5vw); letter-spacing: .1em; }
+  .word { font-size: min(32vh, 19vw); }
+  .cheer {
+    font-size: min(18vh, 11vw);
+    /* white outline keeps the words readable while balloons drift behind them */
+    text-shadow: .05em 0 #fff, -.05em 0 #fff, 0 .05em #fff, 0 -.05em #fff,
+      .035em .035em #fff, -.035em .035em #fff, .035em -.035em #fff, -.035em -.035em #fff;
+  }
+  .name { font-size: min(27vh, 17vw); }
+
+  @keyframes pop {
+    from { transform: scale(.6); opacity: 0; }
+  }
+
+  /* Celebration backdrop: a fixed layer under the page content (z-index -1 keeps it behind the text and buttons). */
+  .party {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .balloon {
+    position: absolute;
+    top: 100%;
+    width: var(--size);
+    height: calc(var(--size) * 1.2);
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 28%, rgba(255, 255, 255, .6) 0 9%, transparent 10%) var(--c);
+    animation: rise var(--t) linear var(--d) infinite;
+  }
+  .balloon::before { /* knot */
+    content: "";
+    position: absolute;
+    top: 98%;
+    left: calc(50% - 1vmin);
+    border: 1vmin solid transparent;
+    border-top: 0;
+    border-bottom: 1.5vmin solid var(--c);
+  }
+  .balloon::after { /* string */
+    content: "";
+    position: absolute;
+    top: calc(98% + 1.5vmin);
+    left: calc(50% - 1px);
+    width: 2px;
+    height: 14vh;
+    background: rgba(0, 0, 0, .25);
+  }
+  .confetti {
+    position: absolute;
+    top: -4vmin;
+    width: 1.8vmin;
+    height: 3vmin;
+    border-radius: .4vmin;
+    background: var(--c);
+    animation: fall var(--t) linear var(--d) infinite;
+  }
+  @keyframes rise {
+    from { transform: rotate(-5deg); }
+    50% { transform: translate(4vw, -70vh) rotate(5deg); }
+    to { transform: translate(0, -140vh) rotate(-5deg); }
+  }
+  @keyframes fall {
+    to { transform: translateY(110vh) rotate(3turn); }
+  }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    padding: 1vh 4vw 4vh;
+  }
+  footer button { font-size: clamp(1.8rem, 7vmin, 4.5rem); }
+</style>
+</head>
+<body>
+<nav>
+  <a href="#numbers">1 2 3</a>
+  <a href="#letters">A B C</a>
+  <a href="#colours" aria-label="Colours"></a>
+</nav>
+<main id="stage" aria-live="polite"></main>
+<footer>
+  <button id="prev" aria-label="Back">&#9664;&#xFE0E;</button>
+  <button id="say" aria-label="Say it again">&#128266;</button>
+  <button id="next">Next &#9654;&#xFE0E;</button>
+</footer>
+<script>
+  const CHILD = 'Boaz'; // name shown and spoken on the celebration screen
+
+  // No xylophone emoji exists, so X gets a small drawing the size of one.
+  const XYLOPHONE = '<svg viewBox="0 0 100 80" style="height:1em;vertical-align:middle">'
+    + '<path d="M4 20 96 29M4 60 96 51" stroke="#8D6E63" stroke-width="5" stroke-linecap="round"/>'
+    + ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#1E88E5'].map((c, i) =>
+      `<rect x="${8 + i * 18}" y="${6 + i * 4}" width="13" height="${68 - i * 8}" rx="5" fill="${c}"/>`).join('')
+    + '</svg>';
+
+  // `cheer: true` puts a celebration after that item; the last item of every page always gets one.
+  const PAGES = {
+    numbers: Array.from({ length: 10 }, (_, i) => i + 1),
+    letters: [
+      { letter: 'A', word: 'apple', pic: '🍎' },
+      { letter: 'B', word: 'baby', pic: '👶' },
+      { letter: 'C', word: 'cat', pic: '🐱' },
+      { letter: 'D', word: 'dog', pic: '🐶' },
+      { letter: 'E', word: 'elephant', pic: '🐘', cheer: true },
+      { letter: 'F', word: 'fish', pic: '🐟' },
+      { letter: 'G', word: 'giraffe', pic: '🦒' },
+      { letter: 'H', word: 'horse', pic: '🐴' },
+      { letter: 'I', word: 'ice cream', pic: '🍦' },
+      { letter: 'J', word: 'juice', pic: '🧃', cheer: true },
+      { letter: 'K', word: 'kite', pic: '🪁' },
+      { letter: 'L', word: 'lion', pic: '🦁' },
+      { letter: 'M', word: 'monkey', pic: '🐵' },
+      { letter: 'N', word: 'nose', pic: '👃' },
+      { letter: 'O', word: 'octopus', pic: '🐙', cheer: true },
+      { letter: 'P', word: 'pig', pic: '🐷' },
+      { letter: 'Q', word: 'queen', pic: '👸' },
+      { letter: 'R', word: 'rabbit', pic: '🐰' },
+      { letter: 'S', word: 'sun', pic: '🌞' },
+      { letter: 'T', word: 'train', pic: '🚂', cheer: true },
+      { letter: 'U', word: 'umbrella', pic: '☔' },
+      { letter: 'V', word: 'van', pic: '🚐' },
+      { letter: 'W', word: 'whale', pic: '🐳' },
+      { letter: 'X', word: 'xylophone', pic: XYLOPHONE },
+      { letter: 'Y', word: 'yo-yo', pic: '🪀' },
+      { letter: 'Z', word: 'zebra', pic: '🦓' },
+    ],
+    colours: [
+      { name: 'Red', bg: '#E53935', ink: '#FFFFFF' },
+      { name: 'Blue', bg: '#1E88E5', ink: '#FFFFFF' },
+      { name: 'Yellow', bg: '#FDD835', ink: '#4A3B00' },
+      { name: 'Green', bg: '#43A047', ink: '#FFFFFF' },
+      { name: 'Orange', bg: '#FB8C00', ink: '#4A2500' },
+    ],
+  };
+  const ORDER = Object.keys(PAGES);
+  // [background, ink] pairs cycled through on the numbers and letters pages.
+  const THEMES = [
+    ['#FFF3B0', '#E63946'],
+    ['#CDEFFF', '#1D4ED8'],
+    ['#D8F5C4', '#15803D'],
+    ['#FFDDE6', '#C2185B'],
+    ['#E9DDFF', '#6D28D9'],
+    ['#FFE2C2', '#D9480F'],
+  ];
+
+  const stage = document.getElementById('stage');
+  const tabs = document.querySelectorAll('nav a');
+  let page = ORDER[0];
+  let index = 0;
+  let cheering = false; // the celebration after the current item is showing
+
+  document.querySelector('nav a[href="#colours"]').innerHTML =
+    PAGES.colours.map(c => `<i style="background:${c.bg}"></i>`).join('');
+
+  // Celebration backdrop, built once: balloons rise and confetti falls in the five colours.
+  // Positions and timings come from the index; negative delays fill the screen straight away.
+  const PARTY = (() => {
+    const pieces = (n, cls, style) => Array.from({ length: n }, (_, i) =>
+      `<i class="${cls}" style="--c:${PAGES.colours[i % PAGES.colours.length].bg};${style(i)}"></i>`).join('');
+    return '<div class="party" aria-hidden="true">'
+      + pieces(12, 'balloon', i => `left:${2 + (i * 37) % 90}%;--size:${11 + (i % 3) * 3}vmin;--t:${6 + (i % 4)}s;--d:${-1.3 * i}s`)
+      + pieces(36, 'confetti', i => `left:${(i * 29) % 100}%;--t:${3 + (i % 5) * .6}s;--d:${-.37 * i}s`)
+      + '</div>';
+  })();
+  const NAME = [...CHILD].map((ch, i) => `<b style="color:${THEMES[i % THEMES.length][1]}">${ch}</b>`).join('');
+
+  function render() {
+    const item = PAGES[page][index];
+    let bg, ink, html, backdrop = '';
+    if (cheering) {
+      [bg, ink] = ['#CDEFFF', '#2B2D42'];
+      backdrop = PARTY;
+      html = `<span class="cheer">Well done,</span><span class="cheer name">${NAME}!</span>`;
+    } else if (page === 'colours') {
+      ({ bg, ink } = item);
+      html = `<span class="word">${item.name}</span>`;
+    } else {
+      [bg, ink] = THEMES[index % THEMES.length];
+      html = page === 'numbers'
+        ? `<span class="big">${item}</span><span class="count" aria-hidden="true">${'🍌'.repeat(item)}</span>`
+        : `<span class="letter">${item.letter}<small>${item.letter.toLowerCase()}</small></span>`
+          + `<span class="thing"><span class="pic" aria-hidden="true">${item.pic}</span>${item.word}</span>`;
+    }
+    document.body.style.setProperty('--bg', bg);
+    document.body.style.setProperty('--ink', ink);
+    stage.innerHTML = `${backdrop}<div class="item">${html}</div>`;
+    say();
+    cheerSound(cheering);
+    for (const a of tabs) {
+      if (a.hash === '#' + page) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    }
+  }
+
+  // Speak the current item. Letter cards say "a for apple", and the selected
+  // English voice is chosen from the browser's available female voices.
+  let femaleVoice = null;
+
+  function chooseFemaleVoice() {
+    const voices = speechSynthesis.getVoices();
+    const english = voices.filter(voice => /^en([-_]|$)/i.test(voice.lang));
+    femaleVoice = [...english, ...voices].find(voice =>
+      /\b(samantha|ava|allison|victoria|karen|moira|fiona|susan|zira|aria|jenny|female)\b/i
+        .test(voice.name)
+    ) || null;
+  }
+
+  speechSynthesis.addEventListener('voiceschanged', chooseFemaleVoice);
+  chooseFemaleVoice();
+
+  function say() {
+    if (!window.speechSynthesis) return;
+    const item = PAGES[page][index];
+    const text = cheering ? `Yay! Well done, ${CHILD}!`
+      : page === 'colours' ? item.name
+      // The comma matters: without it voices read "a for apple" as the word "a" ("uh for apple").
+      : page === 'letters' ? `${item.letter.toLowerCase()}, for ${item.word}`
+      : String(item);
+    const words = new SpeechSynthesisUtterance(text);
+    words.lang = 'en-US';
+    words.rate = 0.8;
+    words.pitch = 1.1;
+    if (femaleVoice) words.voice = femaleVoice;
+    speechSynthesis.cancel(); // fast tapping: drop the previous word instead of queueing it
+    speechSynthesis.speak(words);
+  }
+
+  // Celebration sound, synthesised so the page needs no audio files: a party-popper bang,
+  // a rising four-note "ta-da", then a scatter of small pops. Returns the node everything plays through.
+  function scheduleCheer(ctx, t0) {
+    const out = ctx.createGain();
+    out.gain.value = 0.6;
+    out.connect(ctx.destination);
+    // Plays `source` from `at`, fading from `peak` to silence over `dur` seconds.
+    const fade = (source, at, dur, peak, into = out) => {
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(peak, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      source.connect(gain).connect(into);
+      source.start(at);
+      source.stop(at + dur);
+    };
+    const tone = (type, at, dur, from, to, peak) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, at);
+      osc.frequency.exponentialRampToValueAtTime(to, at + dur);
+      fade(osc, at, dur, peak);
+    };
+
+    // Bang: a burst of hiss over a low thump.
+    const noise = ctx.createBuffer(1, ctx.sampleRate / 4, ctx.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = noise;
+    const bright = ctx.createBiquadFilter();
+    bright.type = 'highpass';
+    bright.frequency.value = 1500;
+    bright.connect(out);
+    fade(hiss, t0, 0.25, 0.5, bright);
+    tone('sine', t0, 0.15, 220, 60, 0.6);
+
+    // Ta-da: C, E, G, then a longer high C.
+    [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) =>
+      tone('triangle', t0 + 0.1 + i * 0.11, i === 3 ? 0.5 : 0.16, hz, hz, 0.3));
+
+    // Pops: quick blips that drop in pitch.
+    for (let i = 0; i < 8; i++) {
+      const hz = 500 + ((i * 3) % 5) * 150;
+      tone('sine', t0 + 0.7 + i * 0.13, 0.09, hz, hz / 4, 0.4);
+    }
+    return out;
+  }
+
+  let audio; // created on the first celebration: browsers only allow sound after a tap or key press
+  let cheerOut; // output of the celebration sound that is playing
+
+  // Starts the celebration sound, or (with play false) just stops one that is still going.
+  function cheerSound(play) {
+    cheerOut?.disconnect(); // moving on cuts it short, like the voice
+    cheerOut = null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!play || !Ctx) return;
+    audio ??= new Ctx();
+    audio.resume();
+    cheerOut = scheduleCheer(audio, audio.currentTime + 0.03);
+  }
+
+  function go(p, i, cheer = false) {
+    page = p;
+    index = i;
+    cheering = cheer;
+    history.replaceState(null, '', '#' + p);
+    render();
+  }
+
+  // A celebration follows the last item of each page and any item marked `cheer`.
+  // Past either end of a page, continue into the neighbouring page. Going back never celebrates.
+  function step(d) {
+    const items = PAGES[page];
+    if (d > 0 && !cheering && (index === items.length - 1 || items[index].cheer)) return go(page, index, true);
+    if (d < 0 && cheering) return go(page, index);
+    const i = index + d;
+    if (i >= 0 && i < items.length) return go(page, i);
+    const p = ORDER[(ORDER.indexOf(page) + d + ORDER.length) % ORDER.length];
+    go(p, d > 0 ? 0 : PAGES[p].length - 1);
+  }
+
+  function fromHash() {
+    const p = location.hash.slice(1);
+    go(ORDER.includes(p) ? p : ORDER[0], 0);
+  }
+
+  for (const a of tabs) {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      go(a.hash.slice(1), 0);
+    });
+  }
+  stage.addEventListener('click', () => step(1));
+  document.getElementById('next').addEventListener('click', () => step(1));
+  document.getElementById('prev').addEventListener('click', () => step(-1));
+  document.getElementById('say').addEventListener('click', say);
+
+  // Pointer clicks must not move focus, or Space/Enter would re-trigger the clicked control instead of "next".
+  for (const el of document.querySelectorAll('nav, footer')) {
+    el.addEventListener('mousedown', e => e.preventDefault());
+  }
+
+  addEventListener('keydown', e => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      step(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      step(1);
+    } else if (e.key === ' ' || e.key === 'Enter') {
+      if (e.target.closest('a, button')) return; // keyboard-focused control handles its own activation
+      e.preventDefault();
+      step(1);
+    }
+  });
+
+  addEventListener('hashchange', fromHash);
+  fromHash();
+</script>
+</body>
+</html>
