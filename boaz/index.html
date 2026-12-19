@@ -327,7 +327,7 @@
     if (!window.speechSynthesis) return;
     const item = PAGES[page][index];
     const text = message ?? (phase === 'find' ? `Find ${item}.`
-      : phase === 'cheer' ? `${page === 'numbers' ? `Yes! That’s ${item}!` : 'Yay!'} Well done, ${CHILD}!`
+      : phase === 'cheer' ? `${page === 'numbers' ? 'Ta-da!' : 'Yay!'} Well done, ${CHILD}!`
       : page === 'colours' ? item.name
       // The comma matters: without it voices read "a for apple" as the word "a" ("uh for apple").
       : page === 'letters' ? `${item.letter.toLowerCase()}, for ${item.word}`
@@ -442,7 +442,7 @@
   function chooseNumber(choice) {
     const target = PAGES.numbers[index];
     if (Number(choice.value) === target) return go(page, index, 'cheer');
-    const hint = `Try again. Find ${target}.`;
+    const hint = `Trying again. Find ${target}.`;
     stage.querySelector('.match-prompt').textContent = hint;
     say(hint);
   }
