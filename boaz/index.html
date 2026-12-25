@@ -77,21 +77,6 @@
   .thing { display: flex; align-items: center; gap: .25em; margin-top: .2em; font-size: min(11vh, 9vw); }
   .pic { font-size: 1.5em; }
   .count { font-size: min(8vh, 7.5vw); letter-spacing: .1em; }
-  .match-prompt { font-size: clamp(2rem, 10vmin, 5rem); color: #2B2D42; }
-  .choices { display: flex; gap: 5vmin; margin: 3vmin 0; }
-  .choices button {
-    width: min(35vw, 28vh);
-    height: min(35vw, 28vh);
-    border: 0;
-    border-radius: 5vmin;
-    background: white;
-    color: #2B2D42;
-    font: inherit;
-    font-size: min(21vw, 18vh);
-    cursor: pointer;
-  }
-  .choices .outlined { outline: .8vmin solid #2B2D42; }
-  .choices button:focus-visible { box-shadow: inset 0 0 0 4px #1D4ED8; }
   .hint { font-size: clamp(1rem, 3.8vmin, 2rem); color: #2B2D42; margin: 1vmin 4vw 0; text-align: center; }
   .word { font-size: min(32vh, 19vw); }
   .cheer {
@@ -243,8 +228,7 @@
   const tabs = document.querySelectorAll('nav a');
   let page = ORDER[0];
   let index = 0;
-  let phase = 'show'; // show the card, find the number, or cheer
-  let scanTimer;
+  let cheering = false;
 
   document.querySelector('nav a[href="#colours"]').innerHTML =
     PAGES.colours.map(c => `<i style="background:${c.bg}"></i>`).join('');
@@ -264,18 +248,10 @@
   function render() {
     const item = PAGES[page][index];
     let bg, ink, html, backdrop = '';
-    if (phase === 'cheer') {
+    if (cheering) {
       [bg, ink] = ['#CDEFFF', '#2B2D42'];
       backdrop = PARTY;
-      html = `<span class="cheer">${page === 'numbers' ? `You found ${item},` : 'Well done,'}</span><span class="cheer name">${NAME}!</span>`;
-    } else if (phase === 'find') {
-      [bg, ink] = THEMES[index % THEMES.length];
-      // Practise neighbouring pairs (1/2, 3/4, ...); the target alternates sides.
-      const first = item % 2 ? item : item - 1;
-      html = `<h1 class="match-prompt">Find ${item}</h1><div class="choices">`
-        + `<button class="outlined" value="${first}">${first}</button>`
-        + `<button value="${first + 1}">${first + 1}</button></div>`
-        + '<p class="hint">Tap a number, or press Space for the outlined one.</p>';
+      html = `<span class="cheer">Well done,</span><span class="cheer name">${NAME}!</span>`;
     } else if (page === 'colours') {
       ({ bg, ink } = item);
       html = `<span class="word">${item.name}</span>`;
@@ -283,22 +259,15 @@
       [bg, ink] = THEMES[index % THEMES.length];
       html = page === 'numbers'
         ? `<span class="big">${item}</span><span class="count" aria-hidden="true">${'🍌'.repeat(item)}</span>`
+          + '<p class="hint">Tap or press Space to celebrate.</p>'
         : `<span class="letter">${item.letter}<small>${item.letter.toLowerCase()}</small></span>`
           + `<span class="thing"><span class="pic" aria-hidden="true">${item.pic}</span>${item.word}</span>`;
     }
     document.body.style.setProperty('--bg', bg);
     document.body.style.setProperty('--ink', ink);
     stage.innerHTML = `${backdrop}<div class="item">${html}</div>`;
-    const next = document.getElementById('next');
-    next.hidden = phase === 'find';
-    if (phase === 'find') {
-      const choices = stage.querySelectorAll('.choices button');
-      scanTimer = setInterval(() => {
-        for (const choice of choices) choice.classList.toggle('outlined');
-      }, 3500);
-    }
     say();
-    cheerSound(phase === 'cheer');
+    cheerSound(cheering);
     for (const a of tabs) {
       if (a.hash === '#' + page) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
@@ -323,15 +292,14 @@
     chooseFemaleVoice();
   }
 
-  function say(message) {
+  function say() {
     if (!window.speechSynthesis) return;
     const item = PAGES[page][index];
-    const text = message ?? (phase === 'find' ? `Find ${item}.`
-      : phase === 'cheer' ? `${page === 'numbers' ? 'Ta-da!' : 'Yay!'} Well done, ${CHILD}!`
+    const text = cheering ? `${page === 'numbers' ? 'Ta-da!' : 'Yay!'} Well done, ${CHILD}!`
       : page === 'colours' ? item.name
       // The comma matters: without it voices read "a for apple" as the word "a" ("uh for apple").
       : page === 'letters' ? `${item.letter.toLowerCase()}, for ${item.word}`
-      : String(item));
+      : String(item);
     const words = new SpeechSynthesisUtterance(text);
     words.lang = 'en-US';
     words.rate = 0.8;
@@ -403,24 +371,21 @@
     cheerOut = scheduleCheer(audio, audio.currentTime + 0.03);
   }
 
-  function go(p, i, nextPhase = 'show') {
-    clearInterval(scanTimer);
+  function go(p, i, celebrate = false) {
     page = p;
     index = i;
-    phase = nextPhase;
+    cheering = celebrate;
     history.replaceState(null, '', '#' + p);
     render();
   }
 
-  // A celebration follows the last item of each page and any item marked `cheer`.
+  // Celebrate every number, each marked letter, and the end of each section.
   // Past either end of a page, continue into the neighbouring page. Going back never celebrates.
   function step(d) {
     const items = PAGES[page];
-    if (d < 0 && phase !== 'show') return go(page, index);
-    if (d > 0 && phase === 'find') return;
-    if (d > 0 && phase === 'show') {
-      if (page === 'numbers') return go(page, index, 'find');
-      if (index === items.length - 1 || items[index].cheer) return go(page, index, 'cheer');
+    if (d < 0 && cheering) return go(page, index);
+    if (d > 0 && !cheering && (page === 'numbers' || index === items.length - 1 || items[index].cheer)) {
+      return go(page, index, true);
     }
     const i = index + d;
     if (i >= 0 && i < items.length) return go(page, i);
@@ -439,19 +404,7 @@
       go(a.hash.slice(1), 0);
     });
   }
-  function chooseNumber(choice) {
-    const target = PAGES.numbers[index];
-    if (Number(choice.value) === target) return go(page, index, 'cheer');
-    const hint = `Trying again. Find ${target}.`;
-    stage.querySelector('.match-prompt').textContent = hint;
-    say(hint);
-  }
-
-  stage.addEventListener('click', e => {
-    if (phase !== 'find') return step(1);
-    const choice = e.target.closest('.choices button');
-    if (choice) chooseNumber(choice);
-  });
+  stage.addEventListener('click', () => step(1));
   document.getElementById('next').addEventListener('click', () => step(1));
   document.getElementById('prev').addEventListener('click', () => step(-1));
   document.getElementById('say').addEventListener('click', () => say());
@@ -472,8 +425,7 @@
     } else if (e.key === ' ' || e.key === 'Enter') {
       if (e.target.closest('a, button')) return; // keyboard-focused control handles its own activation
       e.preventDefault();
-      if (phase === 'find') chooseNumber(stage.querySelector('.outlined'));
-      else step(1);
+      step(1);
     }
   });
 
