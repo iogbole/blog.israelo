@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Numbers, Letters, Colours</title>
+<title>Numbers, Letters, Colours and Shapes</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
 
@@ -48,6 +48,18 @@
     gap: 3vw;
     padding: 2.5vh 3vw 1vh;
   }
+  @media (max-width: 600px) {
+    nav { gap: 1vw; padding-inline: 1vw; }
+    nav a {
+      display: grid;
+      place-content: center;
+      grid-auto-flow: column;
+      white-space: nowrap;
+      min-height: 44px;
+      padding-inline: .5em;
+      font-size: clamp(1rem, 4.6vw, 1.65rem);
+    }
+  }
   nav a[aria-current], #next { background: #2B2D42; color: #fff; }
   nav i {
     display: inline-block;
@@ -79,6 +91,8 @@
   .count { font-size: min(8vh, 7.5vw); letter-spacing: .1em; }
   .hint { font-size: clamp(1rem, 3.8vmin, 2rem); color: #2B2D42; margin: 1vmin 4vw 0; text-align: center; }
   .word { font-size: min(32vh, 19vw); }
+  .shape { width: min(64vw, 40dvh); height: min(64vw, 40dvh); fill: currentColor; }
+  .shape-name { margin-top: .2em; font-size: min(14vw, 12dvh); }
   .cheer {
     font-size: min(18vh, 11vw);
     /* white outline keeps the words readable while balloons drift behind them */
@@ -157,6 +171,7 @@
   <a href="#numbers">1 2 3</a>
   <a href="#letters">A B C</a>
   <a href="#colours" aria-label="Colours"></a>
+  <a href="#shapes">Shapes</a>
 </nav>
 <main id="stage" aria-live="polite"></main>
 <footer>
@@ -212,9 +227,16 @@
       { name: 'Green', bg: '#43A047', ink: '#FFFFFF' },
       { name: 'Orange', bg: '#FB8C00', ink: '#4A2500' },
     ],
+    shapes: [
+      { name: 'Circle', figure: '<circle cx="50" cy="50" r="46"/>' },
+      { name: 'Square', figure: '<rect x="5" y="5" width="90" height="90"/>' },
+      { name: 'Triangle', figure: '<polygon points="50,7 98,90 2,90"/>' },
+      { name: 'Rectangle', figure: '<rect x="2" y="20" width="96" height="60"/>' },
+      { name: 'Star', figure: '<polygon points="50,2 62,36 98,37 69,60 79,96 50,75 21,96 31,60 2,37 38,36"/>' },
+    ],
   };
   const ORDER = Object.keys(PAGES);
-  // [background, ink] pairs cycled through on the numbers and letters pages.
+  // [background, ink] pairs for cards other than the full-screen colours.
   const THEMES = [
     ['#FFF3B0', '#E63946'],
     ['#CDEFFF', '#1D4ED8'],
@@ -257,11 +279,16 @@
       html = `<span class="word">${item.name}</span>`;
     } else {
       [bg, ink] = THEMES[index % THEMES.length];
-      html = page === 'numbers'
-        ? `<span class="big">${item}</span><span class="count" aria-hidden="true">${'🍌'.repeat(item)}</span>`
-          + '<p class="hint">Tap or press Space to celebrate.</p>'
-        : `<span class="letter">${item.letter}<small>${item.letter.toLowerCase()}</small></span>`
+      if (page === 'shapes') {
+        html = `<svg class="shape" viewBox="0 0 100 100" aria-hidden="true">${item.figure}</svg>`
+          + `<span class="shape-name">${item.name}</span>`;
+      } else if (page === 'numbers') {
+        html = `<span class="big">${item}</span><span class="count" aria-hidden="true">${'🍌'.repeat(item)}</span>`
+          + '<p class="hint">Tap or press Space to celebrate.</p>';
+      } else {
+        html = `<span class="letter">${item.letter}<small>${item.letter.toLowerCase()}</small></span>`
           + `<span class="thing"><span class="pic" aria-hidden="true">${item.pic}</span>${item.word}</span>`;
+      }
     }
     document.body.style.setProperty('--bg', bg);
     document.body.style.setProperty('--ink', ink);
@@ -296,7 +323,7 @@
     if (!window.speechSynthesis) return;
     const item = PAGES[page][index];
     const text = cheering ? `${page === 'numbers' ? 'Ta-da!' : 'Yay!'} Well done, ${CHILD}!`
-      : page === 'colours' ? item.name
+      : page === 'colours' || page === 'shapes' ? item.name
       // The comma matters: without it voices read "a for apple" as the word "a" ("uh for apple").
       : page === 'letters' ? `${item.letter.toLowerCase()}, for ${item.word}`
       : String(item);
